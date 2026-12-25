@@ -1,0 +1,209 @@
+{
+  "entities": {
+    "Mission": {
+      "title": "Mission",
+      "description": "An AI agent mission submitted by the CEO, containing execution state, grounded findings, QC audit, correspondence draft, and approval decision.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the CEO who owns this mission.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "description": "Concise Persian or English mission title.",
+          "minLength": 2,
+          "maxLength": 200
+        },
+        "agentId": {
+          "type": "string",
+          "enum": ["academic", "business", "career", "research", "qc"]
+        },
+        "priority": {
+          "type": "string",
+          "enum": ["high", "medium", "low"]
+        },
+        "brief": {
+          "type": "string",
+          "description": "Mission instructions and goals.",
+          "minLength": 5,
+          "maxLength": 4000
+        },
+        "regionOrScope": {
+          "type": "string",
+          "description": "Target country, university, market, or industry.",
+          "maxLength": 300
+        },
+        "constraints": {
+          "type": "string",
+          "description": "Funding, deadline, language, or budget constraints.",
+          "maxLength": 1000
+        },
+        "status": {
+          "type": "string",
+          "enum": ["queued", "running", "awaiting_approval", "approved", "revision_requested", "rejected", "failed"]
+        },
+        "executiveSummary": {
+          "type": "string",
+          "maxLength": 5000
+        },
+        "findings": {
+          "type": "array",
+          "description": "Structured research findings (bounded to max 25 items)."
+        },
+        "sources": {
+          "type": "array",
+          "description": "Grounded web sources returned by Google Search (bounded to max 30 items)."
+        },
+        "comparisonRows": {
+          "type": "array",
+          "description": "Comparison table rows across discovered opportunities (bounded to max 15 items)."
+        },
+        "recommendedNextSteps": {
+          "type": "array",
+          "description": "Actionable next steps for the CEO (bounded to max 12 items)."
+        },
+        "qcReport": {
+          "type": "object",
+          "description": "Independent Quality Control agent verification summary and flags."
+        },
+        "draft": {
+          "type": "object",
+          "description": "Correspondence draft requiring explicit CEO approval prior to any external action."
+        },
+        "ceoNote": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "externalActionStatus": {
+          "type": "string",
+          "enum": ["blocked_awaiting_ceo", "approved_ready_manual_send", "cancelled"]
+        },
+        "lastError": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "title", "agentId", "priority", "brief", "status", "externalActionStatus", "createdAt", "updatedAt"]
+    },
+    "WorkspaceDocument": {
+      "title": "WorkspaceDocument",
+      "description": "Saved memo, correspondence draft, or external research note archived in the CEO HQ library.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "missionId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]*$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 200
+        },
+        "docType": {
+          "type": "string",
+          "enum": ["report", "correspondence_draft", "external_note", "qc_audit"]
+        },
+        "content": {
+          "type": "string",
+          "maxLength": 30000
+        },
+        "verificationStatus": {
+          "type": "string",
+          "enum": ["verified", "unverified", "mixed"]
+        },
+        "approvalStatus": {
+          "type": "string",
+          "enum": ["draft", "approved", "rejected"]
+        },
+        "sourceAgent": {
+          "type": "string",
+          "enum": ["academic", "business", "career", "research", "qc", "external"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "title", "docType", "content", "verificationStatus", "approvalStatus", "sourceAgent", "createdAt", "updatedAt"]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private CEO profile and workspace settings (default research preferences, never API keys).",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "roleTitle": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "researchInterests": {
+          "type": "string",
+          "maxLength": 1500
+        },
+        "preferredLanguage": {
+          "type": "string",
+          "enum": ["fa", "en"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "displayName", "preferredLanguage", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private CEO profile isolated strictly to the owning authenticated user."
+    },
+    "/missions/{missionId}": {
+      "schema": { "$ref": "#/entities/Mission" },
+      "description": "CEO-owned AI agent missions with grounded research outputs, QC reports, and approval gates."
+    },
+    "/documents/{docId}": {
+      "schema": { "$ref": "#/entities/WorkspaceDocument" },
+      "description": "CEO-owned archived reports, correspondence drafts, and external notes."
+    }
+  }
+}

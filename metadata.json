@@ -1,0 +1,6 @@
+{
+  "name": "دفتر کار هوشمند کسب‌وکار و پژوهش",
+  "description": "مرکز فرماندهی هوشمند چندعاملی برای تحقیق آکادمیک، توسعه کسب‌وکار، کاریابی، پژوهش علمی و کنترل کیفیت با تأیید مدیرعامل.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

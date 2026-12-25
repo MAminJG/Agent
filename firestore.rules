@@ -1,0 +1,224 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---------- Shared Hardened Helpers ----------
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isOwner(ownerId) {
+      return isSignedIn() && ownerId == request.auth.uid;
+    }
+
+    function isValidTimestamp(val) {
+      return val is timestamp;
+    }
+
+    function isValidOptionalString(data, field, maxLen) {
+      return !(field in data) || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isValidBoundedList(data, field, maxSize) {
+      return !(field in data) || (data[field] is list && data[field].size() <= maxSize);
+    }
+
+    function isValidMap(data, field) {
+      return !(field in data) || (data[field] is map && data[field].keys().size() <= 20);
+    }
+
+    // ---------- Entity Validation Blueprints ----------
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['ownerId', 'displayName', 'preferredLanguage', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'displayName', 'email', 'roleTitle', 'researchInterests', 'preferredLanguage', 'createdAt', 'updatedAt'])
+        && data.ownerId is string && data.ownerId == request.auth.uid && isValidId(data.ownerId)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120
+        && isValidOptionalString(data, 'email', 200)
+        && isValidOptionalString(data, 'roleTitle', 120)
+        && isValidOptionalString(data, 'researchInterests', 1500)
+        && data.preferredLanguage in ['fa', 'en']
+        && isValidTimestamp(data.createdAt)
+        && isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidMission(data) {
+      return data.keys().hasAll([
+          'ownerId', 'title', 'agentId', 'priority', 'brief',
+          'status', 'externalActionStatus', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'title', 'agentId', 'priority', 'brief',
+          'regionOrScope', 'constraints', 'status', 'executiveSummary',
+          'findings', 'sources', 'comparisonRows', 'recommendedNextSteps',
+          'qcReport', 'draft', 'ceoNote', 'externalActionStatus',
+          'lastError', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId == request.auth.uid && isValidId(data.ownerId)
+        && data.title is string && data.title.size() >= 2 && data.title.size() <= 200
+        && data.agentId in ['academic', 'business', 'career', 'research', 'qc']
+        && data.priority in ['high', 'medium', 'low']
+        && data.brief is string && data.brief.size() >= 5 && data.brief.size() <= 4000
+        && isValidOptionalString(data, 'regionOrScope', 300)
+        && isValidOptionalString(data, 'constraints', 1000)
+        && data.status in ['queued', 'running', 'awaiting_approval', 'approved', 'revision_requested', 'rejected', 'failed']
+        && isValidOptionalString(data, 'executiveSummary', 5000)
+        && isValidBoundedList(data, 'findings', 25)
+        && (!('findings' in data) || data.findings.size() == 0 || data.findings[0] is map)
+        && isValidBoundedList(data, 'sources', 30)
+        && (!('sources' in data) || data.sources.size() == 0 || data.sources[0] is map)
+        && isValidBoundedList(data, 'comparisonRows', 15)
+        && (!('comparisonRows' in data) || data.comparisonRows.size() == 0 || data.comparisonRows[0] is map)
+        && isValidBoundedList(data, 'recommendedNextSteps', 12)
+        && (!('recommendedNextSteps' in data) || data.recommendedNextSteps.size() == 0 || data.recommendedNextSteps[0] is string)
+        && isValidMap(data, 'qcReport')
+        && isValidMap(data, 'draft')
+        && isValidOptionalString(data, 'ceoNote', 2000)
+        && data.externalActionStatus in ['blocked_awaiting_ceo', 'approved_ready_manual_send', 'cancelled']
+        && (data.externalActionStatus != 'approved_ready_manual_send' || data.status == 'approved')
+        && isValidOptionalString(data, 'lastError', 1000)
+        && isValidTimestamp(data.createdAt)
+        && isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidWorkspaceDocument(data) {
+      return data.keys().hasAll([
+          'ownerId', 'title', 'docType', 'content',
+          'verificationStatus', 'approvalStatus', 'sourceAgent', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'missionId', 'title', 'docType', 'content',
+          'verificationStatus', 'approvalStatus', 'sourceAgent', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId == request.auth.uid && isValidId(data.ownerId)
+        && (!('missionId' in data) || (data.missionId is string && data.missionId.size() <= 128 && data.missionId.matches('^[a-zA-Z0-9_\\-]*$')))
+        && data.title is string && data.title.size() >= 2 && data.title.size() <= 200
+        && data.docType in ['report', 'correspondence_draft', 'external_note', 'qc_audit']
+        && data.content is string && data.content.size() <= 30000
+        && data.verificationStatus in ['verified', 'unverified', 'mixed']
+        && data.approvalStatus in ['draft', 'approved', 'rejected']
+        && data.sourceAgent in ['academic', 'business', 'career', 'research', 'qc', 'external']
+        && isValidTimestamp(data.createdAt)
+        && isValidTimestamp(data.updatedAt);
+    }
+
+    // ---------- /users/{userId} (Strict PII Isolation) ----------
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && userId == request.auth.uid
+        && isValidUserProfile(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && userId == request.auth.uid
+        && isValidUserProfile(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'displayName', 'roleTitle', 'researchInterests', 'preferredLanguage', 'updatedAt'
+        ]);
+
+      allow delete: if false;
+    }
+
+    // ---------- /missions/{missionId} ----------
+    match /missions/{missionId} {
+      allow get: if isOwner(existing().ownerId) && isValidId(missionId);
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+
+      allow create: if isVerifiedUser()
+        && isValidId(missionId)
+        && isValidMission(incoming())
+        && incoming().status in ['queued', 'running']
+        && incoming().externalActionStatus == 'blocked_awaiting_ceo'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(missionId)
+        && isValidMission(incoming())
+        && existing().ownerId == request.auth.uid
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && !(existing().status in ['approved', 'rejected'])
+        && (
+          // Action 1: Record agent execution results or failure
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'status', 'executiveSummary', 'findings', 'sources',
+            'comparisonRows', 'recommendedNextSteps', 'qcReport',
+            'draft', 'lastError', 'externalActionStatus', 'updatedAt'
+          ])
+          ||
+          // Action 2: CEO decision (approve, request revision, reject, or update note)
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'status', 'ceoNote', 'externalActionStatus', 'draft', 'updatedAt'
+          ])
+          ||
+          // Action 3: Edit mission parameters before re-running
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'title', 'agentId', 'priority', 'brief', 'regionOrScope',
+            'constraints', 'status', 'externalActionStatus', 'lastError', 'updatedAt'
+          ])
+        );
+
+      allow delete: if isVerifiedUser()
+        && isValidId(missionId)
+        && existing().ownerId == request.auth.uid;
+    }
+
+    // ---------- /documents/{docId} ----------
+    match /documents/{docId} {
+      allow get: if isOwner(existing().ownerId) && isValidId(docId);
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+
+      allow create: if isVerifiedUser()
+        && isValidId(docId)
+        && isValidWorkspaceDocument(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(docId)
+        && isValidWorkspaceDocument(incoming())
+        && existing().ownerId == request.auth.uid
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && !(existing().approvalStatus == 'approved')
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'docType', 'content', 'verificationStatus', 'approvalStatus', 'updatedAt'
+        ]);
+
+      allow delete: if isVerifiedUser()
+        && isValidId(docId)
+        && existing().ownerId == request.auth.uid;
+    }
+  }
+}
